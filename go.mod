@@ -53,4 +53,3 @@ require (
 	gopkg.in/go-jose/go-jose.v2 v2.6.3 // indirect
 )
 
-replace github.com/dns3l/dns3l-go => ../dns3l-go
