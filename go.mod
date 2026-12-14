@@ -52,4 +52,3 @@ require (
 	golang.org/x/tools v0.34.0 // indirect
 	gopkg.in/go-jose/go-jose.v2 v2.6.3 // indirect
 )
-
