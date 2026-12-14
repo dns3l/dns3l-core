@@ -152,7 +152,7 @@ func (f *CommandFactory) newInfoCommand() *cobra.Command {
 					if err != nil {
 						return err
 					}
-					return PrintInfo(f.Out, derefOrZero(info), SupportsColor(os.Stdout))
+					return PrintInfo(f.Out, info, SupportsColor(os.Stdout))
 				})
 		},
 	}
@@ -235,7 +235,7 @@ func (f *CommandFactory) newCACommand() *cobra.Command {
 					if err != nil {
 						return err
 					}
-					return PrintCA(f.Out, derefOrZero(ca), SupportsColor(os.Stdout))
+					return PrintCA(f.Out, ca, SupportsColor(os.Stdout))
 				})
 		},
 	})
@@ -370,7 +370,7 @@ func (f *CommandFactory) runCRTGetCommand(cmd *cobra.Command, caID, certName str
 		if err != nil {
 			return err
 		}
-		return PrintCert(f.Out, apiv1.CertInfoWithCA{CertInfo: derefOrZero(cert)}, SupportsColor(os.Stdout), true)
+		return PrintCert(f.Out, cert, SupportsColor(os.Stdout))
 	}
 	if cfg.JSON {
 		body, err := api.Raw().GetCertAllCAs(ctx, certName)
@@ -390,7 +390,7 @@ func (f *CommandFactory) runCRTGetCommand(cmd *cobra.Command, caID, certName str
 	if err := requireSingleCert(certName, len(certs)); err != nil {
 		return err
 	}
-	return PrintCert(f.Out, derefOrZero(certs[0]), SupportsColor(os.Stdout), false)
+	return PrintCertWithCA(f.Out, certs[0], SupportsColor(os.Stdout))
 }
 
 // singleCertJSONFromList extracts the only element of a JSON array without
@@ -622,21 +622,13 @@ func (f *CommandFactory) runPEMAll(cmd *cobra.Command, cfg *RuntimeConfig, caID,
 		return err
 	}
 	if outputDir != "" {
-		if err := WritePEMDirectory(outputDir, derefOrZero(resources), check); err != nil {
+		if err := WritePEMDirectory(outputDir, resources, check); err != nil {
 			return err
 		}
 		_, err := fmt.Fprintf(f.Out, "wrote PEM resources to %s\n", outputDir)
 		return err
 	}
-	return PrintCertResources(f.Out, derefOrZero(resources), check, SupportsColor(os.Stdout))
-}
-
-func derefOrZero[T any](v *T) T {
-	if v == nil {
-		var zero T
-		return zero
-	}
-	return *v
+	return PrintCertResources(f.Out, resources, check, SupportsColor(os.Stdout))
 }
 
 func (f *CommandFactory) runtimeConfig(cmd *cobra.Command, requireAuth bool) (*RuntimeConfig, error) {

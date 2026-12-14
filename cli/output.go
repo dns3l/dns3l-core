@@ -95,7 +95,10 @@ func (t *tailWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
-func PrintInfo(out io.Writer, info apiv1.ServerInfo, color bool) error {
+func PrintInfo(out io.Writer, info *apiv1.ServerInfo, color bool) error {
+	if info == nil {
+		return nil
+	}
 	rows := [][]string{}
 	if info.Version != nil {
 		rows = append(rows, []string{"daemon", info.Version.Daemon})
@@ -155,7 +158,10 @@ func PrintCAs(out io.Writer, cas []*apiv1.CAInfo, color bool) error {
 	return nil
 }
 
-func PrintCA(out io.Writer, ca apiv1.CAInfo, color bool) error {
+func PrintCA(out io.Writer, ca *apiv1.CAInfo, color bool) error {
+	if ca == nil {
+		return nil
+	}
 	return printKeyValues(out, [][]string{
 		{"id", ca.ID},
 		{"name", ca.Name},
@@ -202,11 +208,23 @@ func PrintCerts(out io.Writer, footerStr string, certs []*apiv1.CertInfoWithCA, 
 	return nil
 }
 
-func PrintCert(out io.Writer, cert apiv1.CertInfoWithCA, color, noca bool) error {
+func PrintCert(out io.Writer, cert *apiv1.CertInfo, color bool) error {
+	if cert == nil {
+		return nil
+	}
+	return printCert(out, cert, nil, color)
+}
 
+func PrintCertWithCA(out io.Writer, cert *apiv1.CertInfoWithCA, color bool) error {
+	if cert == nil {
+		return nil
+	}
+	return printCert(out, &cert.CertInfo, &cert.CA, color)
+}
+
+func printCert(out io.Writer, cert *apiv1.CertInfo, ca *string, color bool) error {
 	tbl := [][]string{
 		{"name", cert.Name},
-		{"ca", cert.CA},
 		{"valid", boolText(cert.Valid, color)},
 		{"valid to", cert.ValidTo},
 		{"claimed on", cert.ClaimedOn},
@@ -221,17 +239,20 @@ func PrintCert(out io.Writer, cert apiv1.CertInfoWithCA, color, noca bool) error
 		{"access count", fmt.Sprint(cert.AccessCount)},
 	}
 
-	if noca {
-		tbl = slices.Delete(tbl, 1, 2)
+	if ca != nil {
+		tbl = slices.Insert(tbl, 1, []string{"ca", *ca})
 	}
 
 	return printKeyValues(out, tbl, color)
 }
 
-func PrintCertResources(out io.Writer, resources apiv1.CertResources, check bool, color bool) error {
+func PrintCertResources(out io.Writer, resources *apiv1.CertResources, check bool, color bool) error {
+	if resources == nil {
+		return nil
+	}
 	first := true
 	for _, name := range pemResourceOrder {
-		value := resourceByName(resources, name)
+		value := resourceByName(*resources, name)
 		if strings.TrimSpace(value) == "" {
 			continue
 		}

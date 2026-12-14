@@ -81,12 +81,15 @@ func StreamPEMFile(path string, body io.ReadCloser) error {
 	return nil
 }
 
-func WritePEMDirectory(dir string, resources apiv1.CertResources, check bool) error {
+func WritePEMDirectory(dir string, resources *apiv1.CertResources, check bool) error {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return fmt.Errorf("create output directory %s: %w", dir, err)
 	}
+	if resources == nil {
+		return nil
+	}
 	for _, name := range pemResourceOrder {
-		data := resourceByName(resources, name)
+		data := resourceByName(*resources, name)
 		if strings.TrimSpace(data) == "" {
 			continue
 		}

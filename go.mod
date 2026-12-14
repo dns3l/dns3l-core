@@ -6,7 +6,7 @@ require (
 	github.com/Masterminds/squirrel v1.5.4
 	github.com/coreos/go-oidc v2.4.0+incompatible
 	github.com/creasty/defaults v1.8.0
-	github.com/dns3l/dns3l-go v1.4.0
+	github.com/dns3l/dns3l-go v1.4.1
 	github.com/go-acme/lego/v4 v4.25.2
 	github.com/go-co-op/gocron/v2 v2.16.3
 	github.com/go-playground/assert/v2 v2.2.0

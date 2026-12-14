@@ -19,7 +19,7 @@ func TestClientFetchesTokenAndCallsAPI(t *testing.T) {
 			if got := r.Header.Get("User-Agent"); got != userAgent() {
 				t.Fatalf("unexpected user agent: %q", got)
 			}
-			if got := r.Header.Get("Authorization"); got != "Bearer oidc-token" {
+			if got := r.Header.Get("Authorization"); got != "Bearer access-token" {
 				t.Fatalf("unexpected Authorization header: %q", got)
 			}
 			return testResponse(http.StatusOK, `[]`), nil

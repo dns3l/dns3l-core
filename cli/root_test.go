@@ -109,7 +109,7 @@ func TestRootCommandClaimBody(t *testing.T) {
 		case "/auth/token":
 			return testResponse(http.StatusOK, `{"access_token":"access-token","token_type":"bearer","id_token":"oidc-token"}`), nil
 		case "/api/v1/ca/les/crt":
-			if got := r.Header.Get("Authorization"); got != "Bearer oidc-token" {
+			if got := r.Header.Get("Authorization"); got != "Bearer access-token" {
 				t.Fatalf("unexpected auth header: %q", got)
 			}
 			body, err := io.ReadAll(r.Body)
