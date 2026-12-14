@@ -26,7 +26,7 @@ func TestTokenFetcherFetch(t *testing.T) {
 		if r.Form.Get("grant_type") != "password" || r.Form.Get("username") != "alice" || r.Form.Get("password") != "pw" {
 			t.Fatalf("unexpected form: %#v", r.Form)
 		}
-		body, _ := json.Marshal(map[string]string{"id_token": "token-123"})
+		body, _ := json.Marshal(map[string]string{"access_token": "access-123", "token_type": "bearer", "id_token": "token-123"})
 		return testResponse(http.StatusOK, string(body)), nil
 	})
 
@@ -42,7 +42,7 @@ func TestTokenFetcherFetch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if token != "token-123" {
+	if token != "access-123" {
 		t.Fatalf("unexpected token %q", token)
 	}
 	if !sawAuth {

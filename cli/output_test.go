@@ -10,7 +10,7 @@ import (
 
 func TestTableOutputAlignsAfterANSIColor(t *testing.T) {
 	var out bytes.Buffer
-	handlers := []apiv1.DNSHandlerInfo{
+	handlers := []*apiv1.DNSHandlerInfo{
 		{ID: "short", Name: "Short", Feature: []string{"a"}, ZoneNesting: true},
 		{ID: "longer-id", Name: "Longer", Feature: []string{"a", "b"}, ZoneNesting: false},
 	}

@@ -120,6 +120,10 @@ Example:
 server, DNS and CA information, list certificates, claim and delete
 certificates, and download PEM resources.
 
+It uses the Go client library
+[github.com/dns3l/dns3l-go/client](https://github.com/dns3l/dns3l-go) for all
+API requests.
+
 ## Build
 
 Build a local Linux binary:
@@ -340,8 +344,10 @@ Download all PEM resources to a directory:
 dns3lcli crt pem les www.example.com --output-dir ./www.example.com-pem
 ```
 
-PEM output is validated by default. Disable the check with `--no-pem-check`
-when you need to inspect invalid or partial server output.
+PEM output is validated by default before anything is written. Disable the
+check with `--no-pem-check` when you need to inspect invalid or partial server
+output; single PEM resources are then streamed unmodified to stdout or the
+output file.
 
 The single-resource PEM command supports `crt`, `key`, `chain`, `root`,
 `rootchain` and `fullchain`. Private key downloads require authentication.
@@ -349,8 +355,10 @@ The single-resource PEM command supports `crt`, `key`, `chain`, `root`,
 ## Output and Troubleshooting
 
 By default, `dns3lcli` prints human-readable tables or key/value output. Use
-`--json` to print JSON output. Most commands print the raw API response;
-`crt get` unwraps the all-CA API response and prints one certificate object.
+`--json` to print JSON output. Most commands stream the raw API response
+unmodified; `crt get` unwraps the all-CA API response and prints one
+certificate object, and `crt list` with `--hidden-paging` prints the combined,
+re-encoded result of all hidden page requests.
 
 ```
 dns3lcli --json crt list --ca les
