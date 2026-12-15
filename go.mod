@@ -6,7 +6,7 @@ require (
 	github.com/Masterminds/squirrel v1.5.4
 	github.com/coreos/go-oidc v2.4.0+incompatible
 	github.com/creasty/defaults v1.8.0
-	github.com/dns3l/dns3l-go v1.4.0
+	github.com/dns3l/dns3l-go v1.4.1
 	github.com/go-acme/lego/v4 v4.25.2
 	github.com/go-co-op/gocron/v2 v2.16.3
 	github.com/go-playground/assert/v2 v2.2.0
@@ -21,6 +21,7 @@ require (
 	github.com/spf13/cobra v1.9.1
 	github.com/spf13/pflag v1.0.6
 	github.com/stretchr/testify v1.12.1
+	golang.org/x/oauth2 v0.38.0
 	gopkg.in/yaml.v2 v2.4.0
 )
 
@@ -45,7 +46,6 @@ require (
 	golang.org/x/crypto v0.40.0 // indirect
 	golang.org/x/mod v0.25.0 // indirect
 	golang.org/x/net v0.42.0 // indirect
-	golang.org/x/oauth2 v0.38.0 // indirect
 	golang.org/x/sync v0.16.0 // indirect
 	golang.org/x/sys v0.34.0 // indirect
 	golang.org/x/text v0.27.0 // indirect

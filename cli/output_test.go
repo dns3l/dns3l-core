@@ -10,7 +10,7 @@ import (
 
 func TestTableOutputAlignsAfterANSIColor(t *testing.T) {
 	var out bytes.Buffer
-	handlers := []apiv1.DNSHandlerInfo{
+	handlers := []*apiv1.DNSHandlerInfo{
 		{ID: "short", Name: "Short", Feature: []string{"a"}, ZoneNesting: true},
 		{ID: "longer-id", Name: "Longer", Feature: []string{"a", "b"}, ZoneNesting: false},
 	}
@@ -43,7 +43,7 @@ func TestPrintCertResourcesAddsCaptions(t *testing.T) {
 		Key:         "-----BEGIN PRIVATE KEY-----\nZGVm\n-----END PRIVATE KEY-----\n",
 	}
 
-	if err := PrintCertResources(&out, resources, true, false); err != nil {
+	if err := PrintCertResources(&out, &resources, true, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -62,7 +62,7 @@ func TestPrintCertResourcesColorsCaptions(t *testing.T) {
 		Certificate: "-----BEGIN CERTIFICATE-----\nYWJj\n-----END CERTIFICATE-----\n",
 	}
 
-	if err := PrintCertResources(&out, resources, true, true); err != nil {
+	if err := PrintCertResources(&out, &resources, true, true); err != nil {
 		t.Fatal(err)
 	}
 

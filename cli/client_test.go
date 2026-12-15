@@ -13,13 +13,13 @@ func TestClientFetchesTokenAndCallsAPI(t *testing.T) {
 		switch r.URL.Path {
 		case "/auth/token":
 			tokenCalled = true
-			return testResponse(http.StatusOK, `{"id_token":"oidc-token"}`), nil
+			return testResponse(http.StatusOK, `{"access_token":"access-token","token_type":"bearer","id_token":"oidc-token"}`), nil
 		case "/api/v1/crt":
 			apiCalled = true
 			if got := r.Header.Get("User-Agent"); got != userAgent() {
 				t.Fatalf("unexpected user agent: %q", got)
 			}
-			if got := r.Header.Get("Authorization"); got != "Bearer oidc-token" {
+			if got := r.Header.Get("Authorization"); got != "Bearer access-token" {
 				t.Fatalf("unexpected Authorization header: %q", got)
 			}
 			return testResponse(http.StatusOK, `[]`), nil
@@ -48,7 +48,11 @@ func TestClientFetchesTokenAndCallsAPI(t *testing.T) {
 	client := NewClient(cfg)
 	client.HTTPClient = httpClient
 	client.TokenFetcher.Client = httpClient
-	if _, err := client.Do(context.Background(), http.MethodGet, "/crt", nil, nil); err != nil {
+	api, err := client.API(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := api.GetCerts(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
 	if !tokenCalled || !apiCalled {
@@ -67,7 +71,11 @@ func TestClientNoAuth(t *testing.T) {
 	cfg := &RuntimeConfig{APIBaseURL: "https://example.com", NoAuth: true}
 	client := NewClient(cfg)
 	client.HTTPClient = httpClient
-	if _, err := client.Do(context.Background(), http.MethodGet, "/", nil, nil); err != nil {
+	api, err := client.API(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := api.GetServerInfo(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 }

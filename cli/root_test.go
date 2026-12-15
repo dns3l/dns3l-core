@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -105,9 +107,9 @@ func TestRootCommandClaimBody(t *testing.T) {
 	httpClient := testHTTPClient(func(r *http.Request) (*http.Response, error) {
 		switch r.URL.Path {
 		case "/auth/token":
-			return testResponse(http.StatusOK, `{"id_token":"oidc-token"}`), nil
+			return testResponse(http.StatusOK, `{"access_token":"access-token","token_type":"bearer","id_token":"oidc-token"}`), nil
 		case "/api/v1/ca/les/crt":
-			if got := r.Header.Get("Authorization"); got != "Bearer oidc-token" {
+			if got := r.Header.Get("Authorization"); got != "Bearer access-token" {
 				t.Fatalf("unexpected auth header: %q", got)
 			}
 			body, err := io.ReadAll(r.Body)
@@ -161,7 +163,7 @@ func TestRootCommandClaimUsesClaimTimeout(t *testing.T) {
 	httpClient := testHTTPClient(func(r *http.Request) (*http.Response, error) {
 		switch r.URL.Path {
 		case "/auth/token":
-			return testResponse(http.StatusOK, `{"id_token":"oidc-token"}`), nil
+			return testResponse(http.StatusOK, `{"access_token":"access-token","token_type":"bearer","id_token":"oidc-token"}`), nil
 		case "/api/v1/ca/les/crt":
 			return testResponse(http.StatusOK, ``), nil
 		default:
@@ -268,6 +270,9 @@ func TestRootCommandListPagination(t *testing.T) {
 	}
 	if capturedTimeout != 2*time.Second {
 		t.Fatalf("non-claim command did not use regular timeout, got %s", capturedTimeout)
+	}
+	if !strings.Contains(out.String(), "[Showing element 11 - 15 of 123 elements]") {
+		t.Fatalf("output missing pagination footer: %q", out.String())
 	}
 }
 
@@ -476,21 +481,6 @@ func TestRootCommandCRTListHiddenPagingDisabledByDefault(t *testing.T) {
 	}
 }
 
-func TestPaginationInfo(t *testing.T) {
-	hdrs := make(http.Header)
-	hdrs.Add("Page-Limit", "5")
-	hdrs.Add("Page-Offset", "10")
-	hdrs.Add("Total-Count", "123")
-	pinfo := PaginationInfoFromHeaders(hdrs).String()
-	if pinfo != "Showing element 11 - 15 of 123 elements" {
-		t.Fatalf("paginationInfo was %s", pinfo)
-	}
-
-	if strToUint64_0("foo", "bar") != 0 {
-		t.Fatalf("strToUint64_0 returned non-0 on illegal uint value")
-	}
-}
-
 func TestRootCommandCRTListAnonymousWithoutAuthData(t *testing.T) {
 	httpClient := testHTTPClient(func(r *http.Request) (*http.Response, error) {
 		if r.URL.Path == "/auth/token" {
@@ -652,4 +642,96 @@ func testRootCommandWithFactory(out, errOut io.Writer, clientFactory func(*Runti
 	}
 	f.Client = clientFactory
 	return f.newRootCommand()
+}
+
+func TestRootCommandPEMNoCheckStreamsUnvalidatedData(t *testing.T) {
+	httpClient := testHTTPClient(func(r *http.Request) (*http.Response, error) {
+		return testResponse(http.StatusOK, "not pem"), nil
+	})
+
+	var out bytes.Buffer
+	var errOut bytes.Buffer
+	cmd := testRootCommand(&out, &errOut, httpClient)
+	cmd.SetArgs([]string{"--server", "https://example.com/api/v1", "crt", "pem", "les", "test.example.com", "-r", "crt"})
+	if err := cmd.Execute(); err == nil {
+		t.Fatal("expected PEM validation error")
+	}
+	if out.String() != "" {
+		t.Fatalf("nothing should be written on validation failure, got %q", out.String())
+	}
+
+	out.Reset()
+	cmd = testRootCommand(&out, &errOut, httpClient)
+	cmd.SetArgs([]string{"--server", "https://example.com/api/v1", "crt", "pem", "les", "test.example.com", "-r", "crt", "--no-pem-check"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != "not pem\n" {
+		t.Fatalf("unexpected output: %q", out.String())
+	}
+
+	outFile := filepath.Join(t.TempDir(), "crt.pem")
+	cmd = testRootCommand(&out, &errOut, httpClient)
+	cmd.SetArgs([]string{"--server", "https://example.com/api/v1", "crt", "pem", "les", "test.example.com", "-r", "crt", "--no-pem-check", "-o", outFile})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(outFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "not pem" {
+		t.Fatalf("unexpected file content: %q", data)
+	}
+}
+
+func TestRootCommandCRTListHiddenPagingForwardsSearch(t *testing.T) {
+	httpClient := testHTTPClient(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path != "/api/v1/ca/les/crt" {
+			t.Fatalf("unexpected path %s", r.URL.Path)
+		}
+		q := r.URL.Query()
+		if q.Get("search") != "foo" || q.Get("suffix") != "example.com" || q.Get("limit") != "2" {
+			t.Fatalf("unexpected query: %s", r.URL.RawQuery)
+		}
+		return testResponse(http.StatusOK, `[{"name":"a"}]`), nil
+	})
+
+	var out bytes.Buffer
+	var errOut bytes.Buffer
+	cmd := testRootCommand(&out, &errOut, httpClient)
+	cmd.SetArgs([]string{
+		"--server", "https://example.com/api/v1", "--json", "--hidden-paging", "2",
+		"crt", "list", "--ca", "les", "--search", "foo", "--suffix", "example.com",
+	})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	var got []map[string]any
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil || len(got) != 1 || got[0]["name"] != "a" {
+		t.Fatalf("unexpected output: %q (%v)", out.String(), err)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+func testHTTPClient(fn roundTripFunc) *http.Client {
+	return &http.Client{Transport: fn}
+}
+
+func testResponse(status int, body string) *http.Response {
+	return testResponseHdrs(status, body, make(http.Header))
+}
+
+func testResponseHdrs(status int, body string, headers http.Header) *http.Response {
+	return &http.Response{
+		StatusCode: status,
+		Status:     http.StatusText(status),
+		Header:     headers,
+		Body:       io.NopCloser(strings.NewReader(body)),
+	}
 }

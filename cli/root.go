@@ -1,20 +1,21 @@
 package cli
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
-	"net/url"
 	"os"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	appctx "github.com/dns3l/dns3l-core/context"
 	apiv1 "github.com/dns3l/dns3l-go/api"
+	dns3l "github.com/dns3l/dns3l-go/client"
+	"github.com/dns3l/dns3l-go/client/pagination"
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -142,17 +143,17 @@ func (f *CommandFactory) newInfoCommand() *cobra.Command {
 		Short: "Show server information",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := f.runtimeConfig(cmd, false)
-			if err != nil {
-				return err
-			}
-			return f.runJSONCommand(cmd, cfg, http.MethodGet, "/info", nil, nil, func(resp *Response) error {
-				info, err := DecodeJSON[apiv1.ServerInfo](resp.Body)
-				if err != nil {
-					return err
-				}
-				return PrintInfo(f.Out, info, SupportsColor(os.Stdout))
-			})
+			return f.runGetCommand(cmd,
+				func(ctx context.Context, raw dns3l.ClientRaw) (io.ReadCloser, error) {
+					return raw.GetServerInfo(ctx)
+				},
+				func(ctx context.Context, api dns3l.Client) error {
+					info, err := api.GetServerInfo(ctx)
+					if err != nil {
+						return err
+					}
+					return PrintInfo(f.Out, info, SupportsColor(os.Stdout))
+				})
 		},
 	}
 }
@@ -163,17 +164,17 @@ func (f *CommandFactory) newDNSCommand() *cobra.Command {
 		Short: "Show DNS provider information",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := f.runtimeConfig(cmd, false)
-			if err != nil {
-				return err
-			}
-			return f.runJSONCommand(cmd, cfg, http.MethodGet, "/dns", nil, nil, func(resp *Response) error {
-				handlers, err := DecodeJSON[[]apiv1.DNSHandlerInfo](resp.Body)
-				if err != nil {
-					return err
-				}
-				return PrintDNSHandlers(f.Out, handlers, SupportsColor(os.Stdout))
-			})
+			return f.runGetCommand(cmd,
+				func(ctx context.Context, raw dns3l.ClientRaw) (io.ReadCloser, error) {
+					return raw.GetDNSHandlers(ctx)
+				},
+				func(ctx context.Context, api dns3l.Client) error {
+					handlers, err := api.GetDNSHandlers(ctx)
+					if err != nil {
+						return err
+					}
+					return PrintDNSHandlers(f.Out, handlers, SupportsColor(os.Stdout))
+				})
 		},
 	}
 	dnsCmd.AddCommand(&cobra.Command{
@@ -181,17 +182,17 @@ func (f *CommandFactory) newDNSCommand() *cobra.Command {
 		Short: "Show DNS root zones",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := f.runtimeConfig(cmd, false)
-			if err != nil {
-				return err
-			}
-			return f.runJSONCommand(cmd, cfg, http.MethodGet, "/dns/rtzn", nil, nil, func(resp *Response) error {
-				rootzones, err := DecodeJSON[[]apiv1.DNSRootzoneInfo](resp.Body)
-				if err != nil {
-					return err
-				}
-				return PrintDNSRootzones(f.Out, rootzones, SupportsColor(os.Stdout))
-			})
+			return f.runGetCommand(cmd,
+				func(ctx context.Context, raw dns3l.ClientRaw) (io.ReadCloser, error) {
+					return raw.GetDNSRootzones(ctx)
+				},
+				func(ctx context.Context, api dns3l.Client) error {
+					rootzones, err := api.GetDNSRootzones(ctx)
+					if err != nil {
+						return err
+					}
+					return PrintDNSRootzones(f.Out, rootzones, SupportsColor(os.Stdout))
+				})
 		},
 	})
 	return dnsCmd
@@ -207,17 +208,17 @@ func (f *CommandFactory) newCACommand() *cobra.Command {
 		Short: "List CAs",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := f.runtimeConfig(cmd, false)
-			if err != nil {
-				return err
-			}
-			return f.runJSONCommand(cmd, cfg, http.MethodGet, "/ca", nil, nil, func(resp *Response) error {
-				cas, err := DecodeJSON[[]apiv1.CAInfo](resp.Body)
-				if err != nil {
-					return err
-				}
-				return PrintCAs(f.Out, cas, SupportsColor(os.Stdout))
-			})
+			return f.runGetCommand(cmd,
+				func(ctx context.Context, raw dns3l.ClientRaw) (io.ReadCloser, error) {
+					return raw.GetCAs(ctx)
+				},
+				func(ctx context.Context, api dns3l.Client) error {
+					cas, err := api.GetCAs(ctx)
+					if err != nil {
+						return err
+					}
+					return PrintCAs(f.Out, cas, SupportsColor(os.Stdout))
+				})
 		},
 	})
 	caCmd.AddCommand(&cobra.Command{
@@ -225,17 +226,17 @@ func (f *CommandFactory) newCACommand() *cobra.Command {
 		Short: "Show one CA",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := f.runtimeConfig(cmd, false)
-			if err != nil {
-				return err
-			}
-			return f.runJSONCommand(cmd, cfg, http.MethodGet, "/ca/"+pathEscape(args[0]), nil, nil, func(resp *Response) error {
-				ca, err := DecodeJSON[apiv1.CAInfo](resp.Body)
-				if err != nil {
-					return err
-				}
-				return PrintCA(f.Out, ca, SupportsColor(os.Stdout))
-			})
+			return f.runGetCommand(cmd,
+				func(ctx context.Context, raw dns3l.ClientRaw) (io.ReadCloser, error) {
+					return raw.GetCA(ctx, args[0])
+				},
+				func(ctx context.Context, api dns3l.Client) error {
+					ca, err := api.GetCA(ctx, args[0])
+					if err != nil {
+						return err
+					}
+					return PrintCA(f.Out, ca, SupportsColor(os.Stdout))
+				})
 		},
 	})
 	return caCmd
@@ -257,10 +258,7 @@ func (f *CommandFactory) newCRTCommand() *cobra.Command {
 
 func (f *CommandFactory) newCRTListCommand() *cobra.Command {
 	var caID string
-	var limit uint64
-	var offset uint64
-	var search string
-	var suffix string
+	opts := dns3l.CertQueryOptions{}
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List certificates",
@@ -270,59 +268,70 @@ func (f *CommandFactory) newCRTListCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			path := "/crt"
+			ctx := cmd.Context()
+			api, err := f.Client(cfg).API(ctx)
+			if err != nil {
+				return err
+			}
+			api.SetHiddenPaging(cfg.HiddenPaging)
+			if cfg.JSON && cfg.HiddenPaging == 0 {
+				var body io.ReadCloser
+				if caID != "" {
+					body, _, err = api.Raw().GetCertsByCA(ctx, caID, &opts)
+				} else {
+					body, _, err = api.Raw().GetCerts(ctx, &opts)
+				}
+				if err != nil {
+					return err
+				}
+				return StreamJSON(f.Out, body)
+			}
+
+			var certs []*apiv1.CertInfoWithCA
+			var pinfo *pagination.Info
 			if caID != "" {
-				path = "/ca/" + pathEscape(caID) + "/crt"
-			}
-			if cfg.HiddenPaging > 0 {
-				return f.crtListPaged(cmd, cfg, path, caID, limit, offset, caID != "")
+				var caCerts []*apiv1.CertInfo
+				caCerts, pinfo, err = api.GetCertsByCA(ctx, caID, &opts)
+				if err != nil {
+					return err
+				}
+				if cfg.JSON {
+					return WriteJSONList(f.Out, caCerts)
+				}
+				certs = withEmptyCA(caCerts)
 			} else {
-				query := url.Values{}
-				if limit > 0 {
-					query.Add("limit", strconv.FormatUint(limit, 10))
+				certs, pinfo, err = api.GetCerts(ctx, &opts)
+				if err != nil {
+					return err
 				}
-				if offset > 0 {
-					query.Add("offset", strconv.FormatUint(offset, 10))
+				if cfg.JSON {
+					return WriteJSONList(f.Out, certs)
 				}
-				if search != "" {
-					query.Add("search", search)
-				}
-				if suffix != "" {
-					query.Add("suffix", suffix)
-				}
-				return f.runJSONCommand(cmd, cfg, http.MethodGet, path, query, nil, func(resp *Response) error {
-					certs, err := DecodeJSON[[]apiv1.CertInfoWithCA](resp.Body)
-					if err != nil {
-						return err
-					}
-					return PrintCerts(f.Out, PaginationInfoFromHeaders(resp.Headers).String(), certs, SupportsColor(os.Stdout), caID != "")
-				})
 			}
+			footer := ""
+			if pinfo != nil {
+				footer = pinfo.String()
+			}
+			return PrintCerts(f.Out, footer, certs, SupportsColor(os.Stdout), caID != "")
 		},
 	}
 	cmd.Flags().StringVar(&caID, "ca", "", "limit to a CA ID")
-	cmd.Flags().Uint64Var(&limit, "limit", 0, "maximum number of entries to list (0 means infinite)")
-	cmd.Flags().Uint64Var(&offset, "offset", 0, "number of matching items to skip")
-	cmd.Flags().StringVar(&search, "search", "", "search for certificates")
-	cmd.Flags().StringVar(&suffix, "suffix", "", "filter certificates by suffix")
+	cmd.Flags().Uint64Var(&opts.Limit, "limit", 0, "maximum number of entries to list (0 means infinite)")
+	cmd.Flags().Uint64Var(&opts.Offset, "offset", 0, "number of matching items to skip")
+	cmd.Flags().StringVar(&opts.Search, "search", "", "search for certificates")
+	cmd.Flags().StringVar(&opts.Suffix, "suffix", "", "filter certificates by suffix")
 	return cmd
 }
 
-func (f *CommandFactory) crtListPaged(cmd *cobra.Command, cfg *RuntimeConfig, path string,
-	caID string, limit uint64, offset uint64, noca bool) error {
-	certs := make([]apiv1.CertInfoWithCA, 0)
-	return f.runJSONCommandPaged(cmd, cfg, http.MethodGet, path, nil, func(resp *Response) (uint64, error) {
-		certadd, err := DecodeJSON[[]apiv1.CertInfoWithCA](resp.Body)
-		if err != nil {
-			return 0, err
+func withEmptyCA(certs []*apiv1.CertInfo) []*apiv1.CertInfoWithCA {
+	result := make([]*apiv1.CertInfoWithCA, 0, len(certs))
+	for _, cert := range certs {
+		if cert == nil {
+			continue
 		}
-		num := len(certadd)
-		certs = append(certs, certadd...)
-		return uint64(num), nil
-	}, limit, offset, cfg.HiddenPaging,
-		func(pi *PaginationInfo) error {
-			return PrintCerts(f.Out, pi.String(), certs, SupportsColor(os.Stdout), noca)
-		})
+		result = append(result, &apiv1.CertInfoWithCA{CertInfo: *cert})
+	}
+	return result
 }
 
 func (f *CommandFactory) newCRTGetCommand() *cobra.Command {
@@ -332,69 +341,70 @@ func (f *CommandFactory) newCRTGetCommand() *cobra.Command {
 		Short: "Show certificate metadata",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			name := pathEscape(args[0])
-			path := "/crt/" + name
-			if caID != "" {
-				path = "/ca/" + pathEscape(caID) + "/crt/" + name
-			}
-			return f.runCRTGetCommand(cmd, path, caID != "", args[0], caID != "")
+			return f.runCRTGetCommand(cmd, caID, args[0])
 		},
 	}
 	cmd.Flags().StringVar(&caID, "ca", "", "CA ID")
 	return cmd
 }
 
-func (f *CommandFactory) runCRTGetCommand(cmd *cobra.Command, path string, caScoped bool, certName string, noca bool) error {
+func (f *CommandFactory) runCRTGetCommand(cmd *cobra.Command, caID, certName string) error {
 	cfg, err := f.runtimeConfig(cmd, false)
 	if err != nil {
 		return err
 	}
-	resp, err := f.Client(cfg).Do(cmd.Context(), http.MethodGet, path, nil, nil)
+	ctx := cmd.Context()
+	api, err := f.Client(cfg).API(ctx)
 	if err != nil {
 		return err
 	}
-	if caScoped {
+	if caID != "" {
 		if cfg.JSON {
-			return WriteJSON(f.Out, resp.Body)
+			body, err := api.Raw().GetCert(ctx, caID, certName)
+			if err != nil {
+				return err
+			}
+			return StreamJSON(f.Out, body)
 		}
-		cert, err := DecodeJSON[apiv1.CertInfoWithCA](resp.Body)
+		cert, err := api.GetCert(ctx, caID, certName)
 		if err != nil {
 			return err
 		}
-		return PrintCert(f.Out, cert, SupportsColor(os.Stdout), noca)
+		return PrintCert(f.Out, cert, SupportsColor(os.Stdout))
 	}
 	if cfg.JSON {
-		body, err := singleCertJSONFromList(resp.Body, certName)
+		body, err := api.Raw().GetCertAllCAs(ctx, certName)
 		if err != nil {
 			return err
 		}
-		return WriteJSON(f.Out, body)
+		single, err := singleCertJSONFromList(body, certName)
+		if err != nil {
+			return err
+		}
+		return WriteJSON(f.Out, single)
 	}
-	cert, err := singleCertInfoFromList(resp.Body, certName)
+	certs, err := api.GetCertAllCAs(ctx, certName)
 	if err != nil {
 		return err
 	}
-	return PrintCert(f.Out, cert, SupportsColor(os.Stdout), noca)
+	if err := requireSingleCert(certName, len(certs)); err != nil {
+		return err
+	}
+	return PrintCertWithCA(f.Out, certs[0], SupportsColor(os.Stdout))
 }
 
-func singleCertJSONFromList(body []byte, certName string) ([]byte, error) {
-	certs, err := DecodeJSON[[]json.RawMessage](body)
-	if err != nil {
-		return nil, err
+// singleCertJSONFromList extracts the only element of a JSON array without
+// re-encoding it.
+func singleCertJSONFromList(body io.ReadCloser, certName string) ([]byte, error) {
+	defer func() {
+		_ = body.Close()
+	}()
+	var certs []json.RawMessage
+	if err := json.NewDecoder(body).Decode(&certs); err != nil {
+		return nil, fmt.Errorf("decode API response: %w", err)
 	}
 	if err := requireSingleCert(certName, len(certs)); err != nil {
 		return nil, err
-	}
-	return certs[0], nil
-}
-
-func singleCertInfoFromList(body []byte, certName string) (apiv1.CertInfoWithCA, error) {
-	certs, err := DecodeJSON[[]apiv1.CertInfoWithCA](body)
-	if err != nil {
-		return apiv1.CertInfoWithCA{}, err
-	}
-	if err := requireSingleCert(certName, len(certs)); err != nil {
-		return apiv1.CertInfoWithCA{}, err
 	}
 	return certs[0], nil
 }
@@ -428,8 +438,7 @@ func (f *CommandFactory) newCRTClaimCommand() *cobra.Command {
 			if autodnsIPv4 != "" {
 				claim.AutoDNS = &apiv1.AutoDNSInfo{IPv4: autodnsIPv4}
 			}
-			path := "/ca/" + pathEscape(args[0]) + "/crt"
-			return f.runSlowCommand(cmd, cfg, http.MethodPost, path, nil, claim)
+			return f.runClaimCommand(cmd, cfg, args[0], &claim)
 		},
 	}
 	cmd.Flags().BoolVar(&claim.Wildcard, "wildcard", false, "claim wildcard certificate")
@@ -450,18 +459,20 @@ func (f *CommandFactory) newCRTDeleteCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			name := pathEscape(args[0])
-			path := "/crt/" + name
-			if caID != "" {
-				path = "/ca/" + pathEscape(caID) + "/crt/" + name
-			}
-			return f.runJSONCommand(cmd, cfg, http.MethodDelete, path, nil, nil, func(resp *Response) error {
-				if len(strings.TrimSpace(string(resp.Body))) > 0 {
-					return PrintGenericJSON(f.Out, resp.Body, false)
-				}
-				_, err := fmt.Fprintln(f.Out, "deleted")
+			ctx := cmd.Context()
+			api, err := f.Client(cfg).API(ctx)
+			if err != nil {
 				return err
-			})
+			}
+			if caID != "" {
+				err = api.DeleteCertByCA(ctx, caID, args[0])
+			} else {
+				err = api.DeleteCertAllCAs(ctx, args[0])
+			}
+			if err != nil {
+				return err
+			}
+			return f.printEmptySuccess(cfg, "deleted")
 		},
 	}
 	cmd.Flags().StringVar(&caID, "ca", "", "CA ID")
@@ -482,7 +493,6 @@ func (f *CommandFactory) newCRTPemCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			path := "/ca/" + pathEscape(args[0]) + "/crt/" + pathEscape(args[1]) + "/pem"
 			if resource != "" {
 				if !validPEMResource(resource) {
 					return fmt.Errorf("unknown PEM resource %q", resource)
@@ -490,13 +500,12 @@ func (f *CommandFactory) newCRTPemCommand() *cobra.Command {
 				if outputDir != "" {
 					return errors.New("--output-dir can only be used when downloading all PEM resources")
 				}
-				path += "/" + pathEscape(resource)
-				return f.runPEMSingle(cmd, path, output, !noCheck, cfg)
+				return f.runPEMSingle(cmd, cfg, args[0], args[1], dns3l.ResourceType(resource), output, !noCheck)
 			}
 			if output != "" {
 				return errors.New("--output can only be used when downloading one PEM resource")
 			}
-			return f.runPEMAll(cfg, cmd, path, outputDir, !noCheck)
+			return f.runPEMAll(cmd, cfg, args[0], args[1], outputDir, !noCheck)
 		},
 	}
 	cmd.Flags().StringVarP(&output, "output", "o", "", "write one PEM resource to this file")
@@ -506,62 +515,42 @@ func (f *CommandFactory) newCRTPemCommand() *cobra.Command {
 	return cmd
 }
 
-func (f *CommandFactory) runJSONCommandPaged(cmd *cobra.Command, cfg *RuntimeConfig, method, path string,
-	body any, printStep func(*Response) (uint64, error), limit, offset, hiddenPaging uint64,
-	finalPrint func(*PaginationInfo) error) error {
-
-	hp := NewPaginator(hiddenPaging)
-	pj := PagedJSON{}
-
-	pi, _, err := hp.Page(limit, offset, func(limit uint64, offset uint64) (*PaginationInfo, uint64, error) {
-		query := url.Values{}
-		if limit > 0 {
-			query.Add("limit", strconv.FormatUint(limit, 10))
-		}
-		if offset > 0 {
-			query.Add("offset", strconv.FormatUint(offset, 10))
-		}
-
-		resp, err := f.Client(cfg).Do(cmd.Context(), method, path, query, body)
+// runGetCommand streams the raw JSON response if --json is set, otherwise
+// runs print with the parsing API client.
+func (f *CommandFactory) runGetCommand(cmd *cobra.Command,
+	raw func(context.Context, dns3l.ClientRaw) (io.ReadCloser, error),
+	print func(context.Context, dns3l.Client) error) error {
+	cfg, err := f.runtimeConfig(cmd, false)
+	if err != nil {
+		return err
+	}
+	ctx := cmd.Context()
+	api, err := f.Client(cfg).API(ctx)
+	if err != nil {
+		return err
+	}
+	if cfg.JSON {
+		body, err := raw(ctx, api.Raw())
 		if err != nil {
-			return nil, 0, err
+			return err
 		}
-		pi := PaginationInfoFromHeaders(resp.Headers)
-		if cfg.JSON {
-			num, err := pj.Add(resp.Body)
-			return pi, num, err
-		}
-		num, err := printStep(resp)
-		return pi, num, err
-
-	})
-
-	if err != nil {
-		return err
+		return StreamJSON(f.Out, body)
 	}
-
-	if cfg.JSON {
-		return pj.WriteJSON(f.Out)
-	} else {
-		return finalPrint(pi)
-	}
-
+	return print(ctx, api)
 }
 
-func (f *CommandFactory) runJSONCommand(cmd *cobra.Command, cfg *RuntimeConfig, method, path string, query url.Values, body any,
-	print func(*Response) error) error {
-	resp, err := f.Client(cfg).Do(cmd.Context(), method, path, query, body)
-	if err != nil {
-		return err
-	}
+// printEmptySuccess handles API operations that return no response body.
+func (f *CommandFactory) printEmptySuccess(cfg *RuntimeConfig, msg string) error {
 	if cfg.JSON {
-		return WriteJSON(f.Out, resp.Body)
+		return WriteJSON(f.Out, nil)
 	}
-	return print(resp)
+	_, err := fmt.Fprintln(f.Out, msg)
+	return err
 }
 
-func (f *CommandFactory) runSlowCommand(cmd *cobra.Command, cfg *RuntimeConfig, method, path string, query url.Values, body any) error {
+func (f *CommandFactory) runClaimCommand(cmd *cobra.Command, cfg *RuntimeConfig, caID string, claim *apiv1.CertClaimInfo) error {
 	cfg.Timeout = cfg.TimeoutClaim
+	client := f.Client(cfg)
 	done := make(chan struct{})
 	var once sync.Once
 	stop := func() {
@@ -570,52 +559,65 @@ func (f *CommandFactory) runSlowCommand(cmd *cobra.Command, cfg *RuntimeConfig, 
 		})
 	}
 	go progress(f.ErrOut, done)
-	resp, err := f.Client(cfg).Do(cmd.Context(), method, path, query, body)
+	ctx := cmd.Context()
+	api, err := client.API(ctx)
+	if err == nil {
+		err = api.ClaimCertificate(ctx, caID, claim)
+	}
 	stop()
 	_, _ = fmt.Fprintln(f.ErrOut)
 	if err != nil {
 		return err
 	}
-	if cfg.JSON {
-		return WriteJSON(f.Out, resp.Body)
-	}
-	_, err = fmt.Fprintln(f.Out, "certificate claim completed")
-	return err
+	return f.printEmptySuccess(cfg, "certificate claim completed")
 }
 
-func (f *CommandFactory) runPEMSingle(cmd *cobra.Command, path string, output string, check bool, cfg *RuntimeConfig) error {
-	resp, err := f.Client(cfg).Do(cmd.Context(), http.MethodGet, path, nil, nil)
+func (f *CommandFactory) runPEMSingle(cmd *cobra.Command, cfg *RuntimeConfig, caID, certName string,
+	resource dns3l.ResourceType, output string, check bool) error {
+	ctx := cmd.Context()
+	api, err := f.Client(cfg).API(ctx)
 	if err != nil {
 		return err
 	}
-	if check {
-		if err := ValidatePEM(resp.Body); err != nil {
-			return err
+	body, err := api.Raw().GetResource(ctx, caID, certName, resource)
+	if err != nil {
+		return err
+	}
+	if !check {
+		if output != "" {
+			return StreamPEMFile(output, body)
 		}
+		return StreamPEM(f.Out, body)
+	}
+	// validation requires the complete resource before anything is written
+	data, err := io.ReadAll(body)
+	_ = body.Close()
+	if err != nil {
+		return fmt.Errorf("read API response: %w", err)
+	}
+	if err := ValidatePEM(data); err != nil {
+		return err
 	}
 	if output != "" {
-		return WritePEMFile(output, resp.Body, false)
+		return WritePEMFile(output, data, false)
 	}
-	_, err = f.Out.Write(resp.Body)
-	if err != nil {
-		return err
-	}
-	if len(resp.Body) > 0 && resp.Body[len(resp.Body)-1] != '\n' {
-		_, err = fmt.Fprintln(f.Out)
-		return err
-	}
-	return nil
+	return StreamPEM(f.Out, io.NopCloser(bytes.NewReader(data)))
 }
 
-func (f *CommandFactory) runPEMAll(cfg *RuntimeConfig, cmd *cobra.Command, path string, outputDir string, check bool) error {
-	resp, err := f.Client(cfg).Do(cmd.Context(), http.MethodGet, path, nil, nil)
+func (f *CommandFactory) runPEMAll(cmd *cobra.Command, cfg *RuntimeConfig, caID, certName string, outputDir string, check bool) error {
+	ctx := cmd.Context()
+	api, err := f.Client(cfg).API(ctx)
 	if err != nil {
 		return err
 	}
 	if cfg.JSON {
-		return WriteJSON(f.Out, resp.Body)
+		body, err := api.Raw().GetAllResources(ctx, caID, certName)
+		if err != nil {
+			return err
+		}
+		return StreamJSON(f.Out, body)
 	}
-	resources, err := DecodeJSON[apiv1.CertResources](resp.Body)
+	resources, err := api.GetAllResources(ctx, caID, certName)
 	if err != nil {
 		return err
 	}
